@@ -1,0 +1,41 @@
+id: 1856a090-0f02-5192-aba5-6a387e50b61e
+name: AWS S3 bucket opened to the public
+description: |
+  A bucket's Block Public Access is removed, or a bucket ACL or policy is changed to grant access to everyone. Public buckets are a leading cause of cloud data leaks.
+severity: High
+requiredDataConnectors:
+- connectorId: AWS
+  dataTypes:
+  - AWSCloudTrail
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- Collection
+- Exfiltration
+relevantTechniques:
+- T1530
+query: |
+  AWSCloudTrail
+  | where EventName in ("DeleteBucketPublicAccessBlock", "PutBucketPublicAccessBlock", "PutBucketAcl", "PutBucketPolicy")
+  | where isempty(ErrorCode)
+  | extend Params = tostring(RequestParameters)
+  | where EventName == "DeleteBucketPublicAccessBlock"
+      or (EventName == "PutBucketPublicAccessBlock" and Params has_any ('"BlockPublicPolicy":false', '"RestrictPublicBuckets":false'))
+      or Params has_any ("AllUsers", "AuthenticatedUsers", '"Principal":"*"', '"AWS":"*"')
+  | extend BucketName = tostring(parse_json(RequestParameters).bucketName)
+  | project TimeGenerated, EventName, BucketName, UserIdentityArn, SourceIpAddress, AWSRegion, Params
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: UserIdentityArn
+- entityType: IP
+  fieldMappings:
+  - identifier: Address
+    columnName: SourceIpAddress
+tuning: |
+  Static website buckets may be public on purpose. Keep them in a watchlist and exclude by `BucketName`.
+version: 1.0.0
+kind: Scheduled

@@ -1,0 +1,45 @@
+id: de4b82c0-c0c2-5373-ae94-5aa579673840
+name: User consented to an app with high-risk permissions
+description: |
+  A user grants an application permissions that allow reading mail or files, or writing to the directory. Illicit consent grants give an attacker persistent access that survives password resets.
+severity: Medium
+requiredDataConnectors:
+- connectorId: AzureActiveDirectory
+  dataTypes:
+  - AuditLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- CredentialAccess
+- Persistence
+relevantTechniques:
+- T1528
+query: |
+  let risky = dynamic(["Mail.Read", "Mail.ReadWrite", "Mail.Send", "Files.Read.All", "Files.ReadWrite.All",
+      "Directory.ReadWrite.All", "RoleManagement.ReadWrite.Directory", "full_access_as_app"]);
+  AuditLogs
+  | where OperationName == "Consent to application"
+  | where Result == "success"
+  | extend Actor = tostring(InitiatedBy.user.userPrincipalName)
+  | extend App = tostring(TargetResources[0].displayName)
+  | mv-apply p = TargetResources[0].modifiedProperties on (
+      where tostring(p.displayName) == "ConsentAction.Permissions"
+      | extend Permissions = tostring(p.newValue)
+    )
+  | where Permissions has_any (risky)
+  | project TimeGenerated, Actor, App, Permissions, CorrelationId
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: Actor
+- entityType: CloudApplication
+  fieldMappings:
+  - identifier: Name
+    columnName: App
+tuning: |
+  Restrict user consent to verified publishers in Entra ID so most of these never happen.
+version: 1.0.0
+kind: Scheduled

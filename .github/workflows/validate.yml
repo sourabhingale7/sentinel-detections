@@ -1,0 +1,29 @@
+name: Validate rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml pytest
+      - name: Validate every rule
+        run: python tools/build.py --check
+      - name: Tests (validator, ARM build, docs up to date)
+        run: pytest -q
+      - name: Build ARM template
+        run: python tools/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-rules-arm-template
+          path: dist/sentinel-rules.json

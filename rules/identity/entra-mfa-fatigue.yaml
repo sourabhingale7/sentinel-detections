@@ -1,0 +1,45 @@
+id: 19469d16-2d3a-5660-98d5-119a9bb94d4f
+name: 'MFA fatigue: repeated MFA denials for one user'
+description: |
+  A user rejects or ignores many MFA prompts in one hour. Attackers who already have the password send push after push hoping the user approves one (MFA bombing).
+severity: High
+requiredDataConnectors:
+- connectorId: AzureActiveDirectory
+  dataTypes:
+  - SigninLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- CredentialAccess
+relevantTechniques:
+- T1621
+query: |
+  let threshold = 5;
+  SigninLogs
+  | where ResultType in ("500121", "50074")
+  | summarize
+      Denials = count(),
+      SourceIPs = make_set(IPAddress, 20),
+      Apps = make_set(AppDisplayName, 10),
+      FirstSeen = min(TimeGenerated),
+      LastSeen = max(TimeGenerated)
+      by UserPrincipalName
+  | where Denials >= threshold
+  | join kind=leftouter (
+      SigninLogs
+      | where ResultType == "0"
+      | summarize LastSuccess = max(TimeGenerated) by UserPrincipalName
+    ) on UserPrincipalName
+  | extend ApprovedAfterPrompts = LastSuccess > FirstSeen
+  | project-away UserPrincipalName1
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: UserPrincipalName
+tuning: |
+  If `ApprovedAfterPrompts` is true, treat as a likely compromise: revoke sessions and reset the password. Moving users to number matching or phishing-resistant MFA removes most of this risk.
+version: 1.0.0
+kind: Scheduled

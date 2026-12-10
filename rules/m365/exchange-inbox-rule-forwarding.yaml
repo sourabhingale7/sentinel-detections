@@ -1,0 +1,40 @@
+id: b93f5bd5-493a-51f9-a462-b7d849f34345
+name: Inbox rule forwards or redirects mail
+description: |
+  A mailbox rule is created or changed to forward, redirect or attach-forward mail. Business email compromise often starts with a hidden forwarding rule.
+severity: Medium
+requiredDataConnectors:
+- connectorId: Office365
+  dataTypes:
+  - OfficeActivity
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- Collection
+relevantTechniques:
+- T1114.003
+query: |
+  OfficeActivity
+  | where Operation in ("New-InboxRule", "Set-InboxRule")
+  | where Parameters has_any ("ForwardTo", "RedirectTo", "ForwardAsAttachmentTo")
+  | mv-apply p = todynamic(Parameters) on (
+      where tostring(p.Name) in ("ForwardTo", "RedirectTo", "ForwardAsAttachmentTo")
+      | summarize Destinations = make_set(tostring(p.Value))
+    )
+  | extend ClientIP = tostring(split(ClientIP, ":")[0])
+  | project TimeGenerated, UserId, Operation, Destinations, ClientIP
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: UserId
+- entityType: IP
+  fieldMappings:
+  - identifier: Address
+    columnName: ClientIP
+tuning: |
+  Compare `Destinations` with your accepted domains: forwarding to an external address is far more suspicious than internal.
+version: 1.0.0
+kind: Scheduled

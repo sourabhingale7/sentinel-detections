@@ -1,0 +1,35 @@
+id: 1aea28ee-6051-51fd-929e-d49f10851adb
+name: AWS CloudTrail logging stopped or changed
+description: |
+  Someone stops, deletes or changes a CloudTrail trail. Turning off audit logging is a common first step before other malicious activity in AWS.
+severity: High
+requiredDataConnectors:
+- connectorId: AWS
+  dataTypes:
+  - AWSCloudTrail
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- DefenseEvasion
+relevantTechniques:
+- T1562.008
+query: |
+  AWSCloudTrail
+  | where EventName in ("StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors")
+  | where isempty(ErrorCode)
+  | project TimeGenerated, EventName, UserIdentityArn, UserIdentityType, SourceIpAddress, AWSRegion, RequestParameters
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: UserIdentityArn
+- entityType: IP
+  fieldMappings:
+  - identifier: Address
+    columnName: SourceIpAddress
+tuning: |
+  Infrastructure-as-code pipelines may update trails. Exclude their role ARNs.
+version: 1.0.0
+kind: Scheduled

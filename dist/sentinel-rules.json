@@ -1,0 +1,650 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspace": {
+      "type": "string",
+      "metadata": {
+        "description": "Log Analytics workspace name"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/1aea28ee-6051-51fd-929e-d49f10851adb')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "AWS CloudTrail logging stopped or changed",
+        "description": "Someone stops, deletes or changes a CloudTrail trail. Turning off audit logging is a common first step before other malicious activity in AWS.",
+        "severity": "High",
+        "enabled": true,
+        "query": "AWSCloudTrail\n| where EventName in (\"StopLogging\", \"DeleteTrail\", \"UpdateTrail\", \"PutEventSelectors\")\n| where isempty(ErrorCode)\n| project TimeGenerated, EventName, UserIdentityArn, UserIdentityType, SourceIpAddress, AWSRegion, RequestParameters\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "DefenseEvasion"
+        ],
+        "techniques": [
+          "T1562"
+        ],
+        "subTechniques": [
+          "T1562.008"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserIdentityArn"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "SourceIpAddress"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/e5b9c3db-0b4d-51ad-bc2c-5c13cc2d2f82')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "AWS root user console sign-in",
+        "description": "The AWS account root user signed in to the console. Root should be used almost never, so every sign-in deserves a look, especially without MFA.",
+        "severity": "High",
+        "enabled": true,
+        "query": "AWSCloudTrail\n| where EventName == \"ConsoleLogin\"\n| where UserIdentityType == \"Root\"\n| extend Outcome = tostring(parse_json(ResponseElements).ConsoleLogin)\n| extend MFAUsed = tostring(parse_json(AdditionalEventData).MFAUsed)\n| project TimeGenerated, RecipientAccountId, SourceIpAddress, Outcome, MFAUsed, UserAgent\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1078"
+        ],
+        "subTechniques": [
+          "T1078.004"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "SourceIpAddress"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/1856a090-0f02-5192-aba5-6a387e50b61e')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "AWS S3 bucket opened to the public",
+        "description": "A bucket's Block Public Access is removed, or a bucket ACL or policy is changed to grant access to everyone. Public buckets are a leading cause of cloud data leaks.",
+        "severity": "High",
+        "enabled": true,
+        "query": "AWSCloudTrail\n| where EventName in (\"DeleteBucketPublicAccessBlock\", \"PutBucketPublicAccessBlock\", \"PutBucketAcl\", \"PutBucketPolicy\")\n| where isempty(ErrorCode)\n| extend Params = tostring(RequestParameters)\n| where EventName == \"DeleteBucketPublicAccessBlock\"\n    or (EventName == \"PutBucketPublicAccessBlock\" and Params has_any ('\"BlockPublicPolicy\":false', '\"RestrictPublicBuckets\":false'))\n    or Params has_any (\"AllUsers\", \"AuthenticatedUsers\", '\"Principal\":\"*\"', '\"AWS\":\"*\"')\n| extend BucketName = tostring(parse_json(RequestParameters).bucketName)\n| project TimeGenerated, EventName, BucketName, UserIdentityArn, SourceIpAddress, AWSRegion, Params\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Collection",
+          "Exfiltration"
+        ],
+        "techniques": [
+          "T1530"
+        ],
+        "subTechniques": [],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserIdentityArn"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "SourceIpAddress"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/1ac66e07-18d2-5929-95bc-a0ec3a205c94')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "LSASS memory dump attempt",
+        "description": "A process tries to dump LSASS memory using common living-off-the-land methods (comsvcs.dll MiniDump or ProcDump). LSASS holds credentials, so this usually means credential theft.",
+        "severity": "High",
+        "enabled": true,
+        "query": "DeviceProcessEvents\n| where (FileName =~ \"rundll32.exe\" and ProcessCommandLine has \"comsvcs\" and ProcessCommandLine has_any (\"MiniDump\", \"#24\"))\n    or (FileName in~ (\"procdump.exe\", \"procdump64.exe\") and ProcessCommandLine has \"lsass\")\n    or (ProcessCommandLine has \"sekurlsa\")\n| project TimeGenerated, DeviceName, AccountName, FileName, ProcessCommandLine,\n    InitiatingProcessFileName, InitiatingProcessCommandLine\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1003"
+        ],
+        "subTechniques": [
+          "T1003.001"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Host",
+            "fieldMappings": [
+              {
+                "identifier": "HostName",
+                "columnName": "DeviceName"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "AccountName"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/7ef4631d-2f77-5fc4-a0d1-dc45569741b0')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "PowerShell run with an encoded command",
+        "description": "PowerShell is started with -EncodedCommand (or a short form of it). Attackers use base64-encoded commands to hide what they run from simple logging and users.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "DeviceProcessEvents\n| where FileName in~ (\"powershell.exe\", \"pwsh.exe\")\n| where ProcessCommandLine matches regex @\"(?i)\\s[-/]e(c|n|nc|nco|ncod|ncode|ncoded|ncodedc|ncodedco|ncodedcom|ncodedcomm|ncodedcomma|ncodedcomman|ncodedcommand)?\\s\"\n| extend EncodedBlob = extract(@\"(?i)\\s[-/]e\\w*\\s+([A-Za-z0-9+/=]{20,})\", 1, ProcessCommandLine)\n| where isnotempty(EncodedBlob)\n| project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, EncodedBlob,\n    InitiatingProcessFileName, InitiatingProcessCommandLine\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Execution",
+          "DefenseEvasion"
+        ],
+        "techniques": [
+          "T1027",
+          "T1059"
+        ],
+        "subTechniques": [
+          "T1059.001"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Host",
+            "fieldMappings": [
+              {
+                "identifier": "HostName",
+                "columnName": "DeviceName"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "AccountName"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/f858bd9d-3331-5065-b8cf-2b8190f00a1e')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Many failed logons followed by a success (Windows)",
+        "description": "An account has 20 or more failed logons (4625) from one source, then a successful logon (4624) from the same source within an hour. This suggests a brute-force attack that worked.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let threshold = 20;\nlet window = 1h;\nlet failures = SecurityEvent\n    | where EventID == 4625\n    | where isnotempty(IpAddress) and IpAddress != \"-\"\n    | summarize Failures = count(), FirstFail = min(TimeGenerated), LastFail = max(TimeGenerated)\n        by TargetAccount, IpAddress\n    | where Failures >= threshold;\nfailures\n| join kind=inner (\n    SecurityEvent\n    | where EventID == 4624\n    | project SuccessTime = TimeGenerated, TargetAccount, IpAddress, Computer, LogonType\n  ) on TargetAccount, IpAddress\n| where SuccessTime between (LastFail .. (LastFail + window))\n| summarize arg_min(SuccessTime, *) by TargetAccount, IpAddress\n| project SuccessTime, TargetAccount, IpAddress, Computer, LogonType, Failures, FirstFail, LastFail\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT2H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1110"
+        ],
+        "subTechniques": [
+          "T1110.001"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "TargetAccount"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IpAddress"
+              }
+            ]
+          },
+          {
+            "entityType": "Host",
+            "fieldMappings": [
+              {
+                "identifier": "HostName",
+                "columnName": "Computer"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/01d94fa9-52b8-5e76-9b1f-29e8fb43d8ee')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Windows Security event log cleared",
+        "description": "The Security event log was cleared (event 1102). Attackers clear logs to remove evidence.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "SecurityEvent\n| where EventID == 1102\n| project TimeGenerated, Computer, Account = SubjectUserName, Domain = SubjectDomainName, Activity\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "DefenseEvasion"
+        ],
+        "techniques": [
+          "T1070"
+        ],
+        "subTechniques": [
+          "T1070.001"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Host",
+            "fieldMappings": [
+              {
+                "identifier": "HostName",
+                "columnName": "Computer"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "Account"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/19469d16-2d3a-5660-98d5-119a9bb94d4f')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "MFA fatigue: repeated MFA denials for one user",
+        "description": "A user rejects or ignores many MFA prompts in one hour. Attackers who already have the password send push after push hoping the user approves one (MFA bombing).",
+        "severity": "High",
+        "enabled": true,
+        "query": "let threshold = 5;\nSigninLogs\n| where ResultType in (\"500121\", \"50074\")\n| summarize\n    Denials = count(),\n    SourceIPs = make_set(IPAddress, 20),\n    Apps = make_set(AppDisplayName, 10),\n    FirstSeen = min(TimeGenerated),\n    LastSeen = max(TimeGenerated)\n    by UserPrincipalName\n| where Denials >= threshold\n| join kind=leftouter (\n    SigninLogs\n    | where ResultType == \"0\"\n    | summarize LastSuccess = max(TimeGenerated) by UserPrincipalName\n  ) on UserPrincipalName\n| extend ApprovedAfterPrompts = LastSuccess > FirstSeen\n| project-away UserPrincipalName1\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1621"
+        ],
+        "subTechniques": [],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserPrincipalName"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/58e5f4d4-6158-5dcc-ae06-894a2a2936e4')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Entra ID password spray from a single IP",
+        "description": "One IP address fails to sign in as many different users with a wrong password (error 50126) in a short time. This is the classic password spray pattern: few attempts per account, many accounts.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let threshold = 10;\nSigninLogs\n| where ResultType == \"50126\"\n| summarize\n    FailedUsers = dcount(UserPrincipalName),\n    Attempts = count(),\n    SampleUsers = make_set(UserPrincipalName, 25),\n    Apps = make_set(AppDisplayName, 10),\n    FirstSeen = min(TimeGenerated),\n    LastSeen = max(TimeGenerated)\n    by IPAddress\n| where FailedUsers >= threshold\n| extend Country = tostring(geo_info_from_ip_address(IPAddress).country)\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess"
+        ],
+        "techniques": [
+          "T1110"
+        ],
+        "subTechniques": [
+          "T1110.003"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "IPAddress"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/ba1e6ef0-5e19-5e63-a36f-58838c3d3673')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Privileged Entra ID role assigned outside PIM",
+        "description": "Someone is given a highly privileged directory role (for example Global Administrator) directly, instead of through a time-limited Privileged Identity Management activation. This is a common persistence step after an account takeover.",
+        "severity": "High",
+        "enabled": true,
+        "query": "let privileged_roles = dynamic([\n    \"Global Administrator\", \"Privileged Role Administrator\", \"Privileged Authentication Administrator\",\n    \"Security Administrator\", \"Exchange Administrator\", \"SharePoint Administrator\",\n    \"Application Administrator\", \"Cloud Application Administrator\", \"User Administrator\"]);\nAuditLogs\n| where OperationName == \"Add member to role\"\n| where Result == \"success\"\n| extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName))\n| where Actor != \"MS-PIM\"\n| extend Target = tostring(TargetResources[0].userPrincipalName)\n| mv-apply p = TargetResources[0].modifiedProperties on (\n    where tostring(p.displayName) == \"Role.DisplayName\"\n    | extend Role = trim(@'\"', tostring(p.newValue))\n  )\n| where Role in (privileged_roles)\n| project TimeGenerated, Actor, Target, Role, CorrelationId\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Persistence",
+          "PrivilegeEscalation"
+        ],
+        "techniques": [
+          "T1098"
+        ],
+        "subTechniques": [
+          "T1098.003"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "Target"
+              }
+            ]
+          },
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "Actor"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/de4b82c0-c0c2-5373-ae94-5aa579673840')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "User consented to an app with high-risk permissions",
+        "description": "A user grants an application permissions that allow reading mail or files, or writing to the directory. Illicit consent grants give an attacker persistent access that survives password resets.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let risky = dynamic([\"Mail.Read\", \"Mail.ReadWrite\", \"Mail.Send\", \"Files.Read.All\", \"Files.ReadWrite.All\",\n    \"Directory.ReadWrite.All\", \"RoleManagement.ReadWrite.Directory\", \"full_access_as_app\"]);\nAuditLogs\n| where OperationName == \"Consent to application\"\n| where Result == \"success\"\n| extend Actor = tostring(InitiatedBy.user.userPrincipalName)\n| extend App = tostring(TargetResources[0].displayName)\n| mv-apply p = TargetResources[0].modifiedProperties on (\n    where tostring(p.displayName) == \"ConsentAction.Permissions\"\n    | extend Permissions = tostring(p.newValue)\n  )\n| where Permissions has_any (risky)\n| project TimeGenerated, Actor, App, Permissions, CorrelationId\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "CredentialAccess",
+          "Persistence"
+        ],
+        "techniques": [
+          "T1528"
+        ],
+        "subTechniques": [],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "Actor"
+              }
+            ]
+          },
+          {
+            "entityType": "CloudApplication",
+            "fieldMappings": [
+              {
+                "identifier": "Name",
+                "columnName": "App"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/70549a5c-bad5-5c4a-a648-577f72d7dc48')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Successful sign-in from a country not seen for this user in 14 days",
+        "description": "A user signs in successfully from a country they have not signed in from in the previous 14 days. Useful for catching stolen credentials used from abroad.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "let lookback = 14d;\nlet known = SigninLogs\n    | where TimeGenerated between (ago(lookback) .. ago(1d))\n    | where ResultType == \"0\"\n    | summarize KnownCountries = make_set(tostring(LocationDetails.countryOrRegion), 50) by UserPrincipalName;\nSigninLogs\n| where TimeGenerated > ago(1d)\n| where ResultType == \"0\"\n| extend Country = tostring(LocationDetails.countryOrRegion)\n| where isnotempty(Country)\n| join kind=inner known on UserPrincipalName\n| where not(set_has_element(KnownCountries, Country))\n| summarize FirstSeen = min(TimeGenerated), IPs = make_set(IPAddress, 10), Apps = make_set(AppDisplayName, 10)\n    by UserPrincipalName, Country, KnownCountries = tostring(KnownCountries)\n",
+        "queryFrequency": "P1D",
+        "queryPeriod": "P14D",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "InitialAccess"
+        ],
+        "techniques": [
+          "T1078"
+        ],
+        "subTechniques": [
+          "T1078.004"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserPrincipalName"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+      "name": "[concat(parameters('workspace'), '/Microsoft.SecurityInsights/b93f5bd5-493a-51f9-a462-b7d849f34345')]",
+      "apiVersion": "2024-03-01",
+      "kind": "Scheduled",
+      "properties": {
+        "displayName": "Inbox rule forwards or redirects mail",
+        "description": "A mailbox rule is created or changed to forward, redirect or attach-forward mail. Business email compromise often starts with a hidden forwarding rule.",
+        "severity": "Medium",
+        "enabled": true,
+        "query": "OfficeActivity\n| where Operation in (\"New-InboxRule\", \"Set-InboxRule\")\n| where Parameters has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\")\n| mv-apply p = todynamic(Parameters) on (\n    where tostring(p.Name) in (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\")\n    | summarize Destinations = make_set(tostring(p.Value))\n  )\n| extend ClientIP = tostring(split(ClientIP, \":\")[0])\n| project TimeGenerated, UserId, Operation, Destinations, ClientIP\n",
+        "queryFrequency": "PT1H",
+        "queryPeriod": "PT1H",
+        "triggerOperator": "GreaterThan",
+        "triggerThreshold": 0,
+        "suppressionDuration": "PT5H",
+        "suppressionEnabled": false,
+        "tactics": [
+          "Collection"
+        ],
+        "techniques": [
+          "T1114"
+        ],
+        "subTechniques": [
+          "T1114.003"
+        ],
+        "entityMappings": [
+          {
+            "entityType": "Account",
+            "fieldMappings": [
+              {
+                "identifier": "FullName",
+                "columnName": "UserId"
+              }
+            ]
+          },
+          {
+            "entityType": "IP",
+            "fieldMappings": [
+              {
+                "identifier": "Address",
+                "columnName": "ClientIP"
+              }
+            ]
+          }
+        ],
+        "eventGroupingSettings": {
+          "aggregationKind": "AlertPerResult"
+        }
+      }
+    }
+  ]
+}

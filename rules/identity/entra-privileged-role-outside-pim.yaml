@@ -1,0 +1,48 @@
+id: ba1e6ef0-5e19-5e63-a36f-58838c3d3673
+name: Privileged Entra ID role assigned outside PIM
+description: |
+  Someone is given a highly privileged directory role (for example Global Administrator) directly, instead of through a time-limited Privileged Identity Management activation. This is a common persistence step after an account takeover.
+severity: High
+requiredDataConnectors:
+- connectorId: AzureActiveDirectory
+  dataTypes:
+  - AuditLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- Persistence
+- PrivilegeEscalation
+relevantTechniques:
+- T1098.003
+query: |
+  let privileged_roles = dynamic([
+      "Global Administrator", "Privileged Role Administrator", "Privileged Authentication Administrator",
+      "Security Administrator", "Exchange Administrator", "SharePoint Administrator",
+      "Application Administrator", "Cloud Application Administrator", "User Administrator"]);
+  AuditLogs
+  | where OperationName == "Add member to role"
+  | where Result == "success"
+  | extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName))
+  | where Actor != "MS-PIM"
+  | extend Target = tostring(TargetResources[0].userPrincipalName)
+  | mv-apply p = TargetResources[0].modifiedProperties on (
+      where tostring(p.displayName) == "Role.DisplayName"
+      | extend Role = trim(@'"', tostring(p.newValue))
+    )
+  | where Role in (privileged_roles)
+  | project TimeGenerated, Actor, Target, Role, CorrelationId
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: Target
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: Actor
+tuning: |
+  Break-glass procedures may assign roles directly. Document them and add the approved actors to an exclusion list.
+version: 1.0.0
+kind: Scheduled

@@ -1,0 +1,34 @@
+id: 01d94fa9-52b8-5e76-9b1f-29e8fb43d8ee
+name: Windows Security event log cleared
+description: |
+  The Security event log was cleared (event 1102). Attackers clear logs to remove evidence.
+severity: Medium
+requiredDataConnectors:
+- connectorId: SecurityEvents
+  dataTypes:
+  - SecurityEvent
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- DefenseEvasion
+relevantTechniques:
+- T1070.001
+query: |
+  SecurityEvent
+  | where EventID == 1102
+  | project TimeGenerated, Computer, Account = SubjectUserName, Domain = SubjectDomainName, Activity
+entityMappings:
+- entityType: Host
+  fieldMappings:
+  - identifier: HostName
+    columnName: Computer
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: Account
+tuning: |
+  Exclude planned log rotation on specific servers if it is done by clearing the log.
+version: 1.0.0
+kind: Scheduled

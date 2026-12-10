@@ -1,0 +1,40 @@
+id: 7ef4631d-2f77-5fc4-a0d1-dc45569741b0
+name: PowerShell run with an encoded command
+description: |
+  PowerShell is started with -EncodedCommand (or a short form of it). Attackers use base64-encoded commands to hide what they run from simple logging and users.
+severity: Medium
+requiredDataConnectors:
+- connectorId: MicrosoftThreatProtection
+  dataTypes:
+  - DeviceProcessEvents
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- Execution
+- DefenseEvasion
+relevantTechniques:
+- T1059.001
+- T1027
+query: |
+  DeviceProcessEvents
+  | where FileName in~ ("powershell.exe", "pwsh.exe")
+  | where ProcessCommandLine matches regex @"(?i)\s[-/]e(c|n|nc|nco|ncod|ncode|ncoded|ncodedc|ncodedco|ncodedcom|ncodedcomm|ncodedcomma|ncodedcomman|ncodedcommand)?\s"
+  | extend EncodedBlob = extract(@"(?i)\s[-/]e\w*\s+([A-Za-z0-9+/=]{20,})", 1, ProcessCommandLine)
+  | where isnotempty(EncodedBlob)
+  | project TimeGenerated, DeviceName, AccountName, ProcessCommandLine, EncodedBlob,
+      InitiatingProcessFileName, InitiatingProcessCommandLine
+entityMappings:
+- entityType: Host
+  fieldMappings:
+  - identifier: HostName
+    columnName: DeviceName
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: AccountName
+tuning: |
+  Some management tools (SCCM, Intune scripts) use encoded commands. Exclude them by `InitiatingProcessFileName` after checking.
+version: 1.0.0
+kind: Scheduled

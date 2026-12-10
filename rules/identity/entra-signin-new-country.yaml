@@ -1,0 +1,41 @@
+id: 70549a5c-bad5-5c4a-a648-577f72d7dc48
+name: Successful sign-in from a country not seen for this user in 14 days
+description: |
+  A user signs in successfully from a country they have not signed in from in the previous 14 days. Useful for catching stolen credentials used from abroad.
+severity: Medium
+requiredDataConnectors:
+- connectorId: AzureActiveDirectory
+  dataTypes:
+  - SigninLogs
+queryFrequency: 1d
+queryPeriod: 14d
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+- InitialAccess
+relevantTechniques:
+- T1078.004
+query: |
+  let lookback = 14d;
+  let known = SigninLogs
+      | where TimeGenerated between (ago(lookback) .. ago(1d))
+      | where ResultType == "0"
+      | summarize KnownCountries = make_set(tostring(LocationDetails.countryOrRegion), 50) by UserPrincipalName;
+  SigninLogs
+  | where TimeGenerated > ago(1d)
+  | where ResultType == "0"
+  | extend Country = tostring(LocationDetails.countryOrRegion)
+  | where isnotempty(Country)
+  | join kind=inner known on UserPrincipalName
+  | where not(set_has_element(KnownCountries, Country))
+  | summarize FirstSeen = min(TimeGenerated), IPs = make_set(IPAddress, 10), Apps = make_set(AppDisplayName, 10)
+      by UserPrincipalName, Country, KnownCountries = tostring(KnownCountries)
+entityMappings:
+- entityType: Account
+  fieldMappings:
+  - identifier: FullName
+    columnName: UserPrincipalName
+tuning: |
+  Users who travel will trigger this. Pair it with Conditional Access named locations, or suppress users in a 'frequent travellers' watchlist.
+version: 1.0.0
+kind: Scheduled
